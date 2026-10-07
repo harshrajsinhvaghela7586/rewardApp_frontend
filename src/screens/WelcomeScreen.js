@@ -74,28 +74,39 @@ export default function WelcomeScreen({
     };
   }, []);
 
-  const loadBanners = async () => {
-    try {
-      setLoadingBanners(true);
+ const loadBanners = async () => {
+  try {
+    setLoadingBanners(true);
 
-      const response =
-        await bannerApi.list();
+    const response = await bannerApi.list();
 
-      const activeBanners =
-        response?.banners || [];
+    const activeBanners = Array.isArray(
+      response?.banners
+    )
+      ? response.banners
+      : [];
 
+    if (activeBanners.length > 0) {
       setBanners(activeBanners);
       setActiveIndex(0);
-    } catch (error) {
-      console.log(
-        'Banner loading error:',
-        error?.message
-      );
-    } finally {
-      setLoadingBanners(false);
+    } else {
+      // Keep default banner
+      setBanners([]);
+      setActiveIndex(0);
     }
-  };
+  } catch (error) {
+    console.log(
+      'Banner loading error:',
+      error?.message
+    );
 
+    // API failed → use local default banner
+    setBanners([]);
+    setActiveIndex(0);
+  } finally {
+    setLoadingBanners(false);
+  }
+};
   /* =========================================
      AUTO SLIDE
      

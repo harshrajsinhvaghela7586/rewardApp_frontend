@@ -245,84 +245,81 @@ export default function SplashScreen({
      INITIALIZATION
   ========================================= */
 
-  useEffect(() => {
-    let mounted = true;
+useEffect(() => {
+  let mounted = true;
 
-    runIntroAnimation();
+  runIntroAnimation();
+  startProgress();
 
-    startProgress();
+  const initialize = async () => {
+    /*
+     * Minimum splash duration.
+     *
+     * Splash banner API ka wait nahi karega.
+     * API background mein load hogi.
+     */
+    const minimumSplashTime = new Promise((resolve) =>
+      setTimeout(resolve, 2300)
+    );
 
-    const initialize = async () => {
-      /*
-       * Minimum splash duration.
-       *
-       * Isse agar API bahut fast bhi ho,
-       * splash instantly disappear nahi hoga.
-       */
-      const minimumSplashTime =
-        new Promise((resolve) =>
-          setTimeout(
-            resolve,
-            2300
-          )
-        );
+    /*
+     * Banner API background mein load hogi.
+     *
+     * IMPORTANT:
+     * Splash is request ka wait nahi karega.
+     * API fail hone par bhi Welcome open hoga.
+     */
+    preloadBanners().catch((error) => {
+      console.log(
+        'Background banner preload failed:',
+        error?.message
+      );
+    });
 
-      const bannerReady =
-        preloadBanners();
+    /*
+     * Sirf splash animation/duration ka wait.
+     */
+    await minimumSplashTime;
 
-      const [
-        isReady,
-      ] = await Promise.all([
-        bannerReady,
-        minimumSplashTime,
-      ]);
+    if (!mounted) {
+      return;
+    }
 
+    /*
+     * Progress ko smoothly 100% tak complete karo.
+     */
+    await finishProgress();
+
+    if (!mounted) {
+      return;
+    }
+
+    /*
+     * Small pause for smooth transition.
+     */
+    setTimeout(() => {
       if (!mounted) {
         return;
       }
 
-      /*
-       * Agar banners/images load nahi hue,
-       * Splash par hi raho.
-       */
-      if (!isReady) {
-        return;
-      }
+      navigation.replace('Welcome');
+    }, 250);
+  };
 
-      await finishProgress();
+  initialize();
 
-      if (!mounted) {
-        return;
-      }
+  return () => {
+    mounted = false;
+  };
+}, [
+  navigation,
+  progress,
+  logoOpacity,
+  logoScale,
+  taglineOpacity,
+  loadingOpacity,
+]);
 
-      /*
-       * Small pause after 100%.
-       * Transition thoda polished feel hoga.
-       */
-      setTimeout(() => {
-        if (!mounted) {
-          return;
-        }
-
-        navigation.replace(
-          'Welcome'
-        );
-      }, 250);
-    };
-
-    initialize();
-
-    return () => {
-      mounted = false;
-    };
-  }, [
-    navigation,
-    progress,
-    logoOpacity,
-    logoScale,
-    taglineOpacity,
-    loadingOpacity,
-  ]);
 
   /* =========================================
      RETRY
