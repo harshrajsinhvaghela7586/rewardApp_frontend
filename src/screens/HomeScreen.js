@@ -31,12 +31,15 @@ import {
 } from '../services/api';
 
 import { colors } from '../theme/theme';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { ActivityIndicator } from 'react-native';
 
 export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState(null);
   const [policy, setPolicy] = useState(null);
   const [reward, setReward] = useState(null);
-
+const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     loadHome();
   }, []);
@@ -61,50 +64,47 @@ export default function HomeScreen({ navigation }) {
     }
   };
 
- const openPolicy = () => {
-  if (!policy) {
-    Alert.alert(
-      'Policy',
-      'Your policy is not uploaded yet.'
-    );
+const viewPolicy = async () => {
+  if (!policy?.policyFileUrl) {
+    Alert.alert('Policy Document', 'Your policy document is not available yet.');
     return;
   }
-
-  if (!policy.policyFileUrl) {
-    Alert.alert(
-      'Policy Document',
-      'Your policy document is not available yet.'
-    );
-    return;
+  try {
+    await Linking.openURL(policy.policyFileUrl);
+  } catch {
+    Alert.alert('Unable to open', 'The policy document could not be opened.');
   }
+};
 
-  Alert.alert(
-    'Your Policy',
-    policy.policyNumber
-      ? `Policy Number: ${policy.policyNumber}`
-      : 'Active Policy',
-    [
-      {
-        text: 'Cancel',
-        style: 'cancel',
-      },
-      {
-        text: 'View Policy',
-        onPress: async () => {
-          try {
-            await Linking.openURL(
-              policy.policyFileUrl
-            );
-          } catch {
-            Alert.alert(
-              'Unable to open',
-              'The policy document could not be opened.'
-            );
-          }
-        },
-      },
-    ]
-  );
+const downloadPolicy = async () => {
+  if (!policy?.policyFileUrl || downloading) return;
+
+  try {
+    setDownloading(true);
+
+    const ext = policy.policyFileUrl.split('?')[0].split('.').pop() || 'pdf';
+    const name = `Policy-${policy.policyNumber || 'document'}.${ext}`
+      .replace(/[^\w.-]/g, '_');
+
+    const target = new File(Paths.cache, name);
+    if (target.exists) target.delete();
+
+    const file = await File.downloadFileAsync(policy.policyFileUrl, target);
+
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+        dialogTitle: 'Save your policy',
+      });
+    } else {
+      Alert.alert('Downloaded', 'Policy downloaded successfully.');
+    }
+  } catch (e) {
+    Alert.alert('Download failed', 'Could not download the policy. Please try again.');
+  } finally {
+    setDownloading(false);
+  }
 };
 
   const logout = async () => {
@@ -316,7 +316,32 @@ export default function HomeScreen({ navigation }) {
               ? 'success'
               : 'pending'
           }
-         onPress={openPolicy}
+        onPress={viewPolicy}
+actions={
+  policy?.policyFileUrl ? (
+    <>
+      <Pressable style={styles.miniBtn} onPress={viewPolicy}>
+        <FileText size={12} color={colors.blue} />
+        <Text style={styles.miniBtnText}>View</Text>
+      </Pressable>
+
+      <Pressable
+        style={[styles.miniBtn, styles.miniBtnPrimary]}
+        onPress={downloadPolicy}
+        disabled={downloading}
+      >
+        {downloading ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <>
+            <Download size={12} color="#fff" />
+            <Text style={[styles.miniBtnText, { color: '#fff' }]}>Download</Text>
+          </>
+        )}
+      </Pressable>
+    </>
+  ) : null
+}
         />
 
         <DashCard
@@ -376,15 +401,7 @@ export default function HomeScreen({ navigation }) {
 /* DASH CARD */
 /* ================================================= */
 
-function DashCard({
-  icon,
-  iconBackground,
-  title,
-  text,
-  status,
-  statusType,
-  onPress,
-}) {
+function DashCard({ icon, iconBackground, title, text, status, statusType, onPress, actions }) {
   return (
     <Pressable
       style={({ pressed }) => [
@@ -423,7 +440,8 @@ function DashCard({
           {text}
         </Text>
 
-        <View
+       <View style={styles.statusRow}>
+         <View
           style={[
             styles.cardStatus,
             statusType === 'success' &&
@@ -452,7 +470,8 @@ function DashCard({
             {status}
           </Text>
         </View>
-
+        {actions}
+</View>
       </View>
 
       <View style={styles.arrow}>
@@ -585,7 +604,35 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.orange,
   },
-
+statusRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  flexWrap: 'nowrap',
+  gap: 6,
+  marginTop: 6,
+},
+miniBtn: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 4,
+  paddingHorizontal: 9,
+  paddingVertical: 4,
+  borderRadius: 20,
+  borderWidth: 1,
+  borderColor: '#D5E2FA',
+  backgroundColor: '#F2F6FF',
+},
+miniBtnPrimary: {
+  backgroundColor: colors.blue,
+  borderColor: colors.blue,
+  minWidth: 74,
+  justifyContent: 'center',
+},
+miniBtnText: {
+  fontSize: 8.5,
+  fontWeight: '900',
+  color: colors.blue,
+},
   pressed: {
     opacity: 0.7,
     transform: [{ scale: 0.96 }],
