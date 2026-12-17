@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -17,6 +17,7 @@ import Button from '../components/Button';
 import Progress from '../components/Progress';
 
 import { validEmail, validName } from '../utils/picker';
+import { userApi } from '../services/api';
 import { colors, spacing } from '../theme/theme';
 
 export default function PersonalScreen({ navigation, route }) {
@@ -25,7 +26,22 @@ export default function PersonalScreen({ navigation, route }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [dob, setDob] = useState('');
-  const [mobile] = useState(form.phone || '');
+  const [mobile, setMobile] = useState(form.phone || '');
+
+  // If the app was restarted, the phone number is not in the navigation data. Load it from the account.
+  useEffect(() => {
+    if (mobile) return;
+    userApi
+      .me()
+      .then((res) => {
+        if (res?.user?.phone) setMobile(res.user.phone);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Policyholder must be at least 18 years old
+  const latestAdultDob = new Date();
+  latestAdultDob.setFullYear(latestAdultDob.getFullYear() - 18);
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -51,7 +67,14 @@ export default function PersonalScreen({ navigation, route }) {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-   
+    // Mobile must be exactly 10 digits
+    if (!/^\d{10}$/.test(mobile)) {
+      Alert.alert(
+        'Invalid Mobile Number',
+        'Please enter a valid 10-digit mobile number.'
+      );
+      return;
+    }
 
     if (!validName(trimmedName)) {
       Alert.alert(
@@ -158,7 +181,7 @@ export default function PersonalScreen({ navigation, route }) {
             value={new Date(2000, 0, 1)}
             mode="date"
             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            maximumDate={new Date()}
+            maximumDate={latestAdultDob}
             onChange={handleDateChange}
           />
         )}

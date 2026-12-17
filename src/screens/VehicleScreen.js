@@ -19,7 +19,7 @@ import UploadBox from '../components/UploadBox';
 import Button from '../components/Button';
 import Progress from '../components/Progress';
 
-import { pickImage } from '../utils/picker';
+import { pickImage, pickDocument } from '../utils/picker';
 import { colors, spacing } from '../theme/theme';
 
 export default function VehicleScreen({ navigation, route }) {
@@ -52,7 +52,7 @@ export default function VehicleScreen({ navigation, route }) {
 
   const handlePickPolicy = async () => {
     try {
-      const file = await pickImage();
+      const file = await pickDocument();
 
       if (file) {
         setPolicyFile(file);
@@ -82,7 +82,7 @@ export default function VehicleScreen({ navigation, route }) {
   return;
 }
 
-if (!policyFile) {
+if (claimedPrevious === 'yes' && !policyFile) {
   Alert.alert(
     'Insurance Required',
     'Please upload your insurance document before continuing.'
@@ -96,7 +96,7 @@ if (!policyFile) {
   form: {
     ...form,
     rc: rcFile,
-    policy: policyFile,
+    policy: claimedPrevious === 'yes' ? policyFile : null,
     claimedPrevious,
   },
 });
@@ -215,6 +215,7 @@ if (!policyFile) {
 </View>
 
           
+          {claimedPrevious === 'yes' && (
           <View style={styles.policyUpload}>
   <UploadBox
     title={
@@ -227,6 +228,7 @@ if (!policyFile) {
     onRemove={() => setPolicyFile(null)}
   />
 </View>
+          )}
           
 
          

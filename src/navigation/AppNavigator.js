@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Pressable,
+  Text,
   View,
 } from 'react-native';
 
@@ -40,12 +42,16 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
   const [boot, setBoot] = useState(true);
   const [initialRoute, setInitialRoute] = useState('Splash');
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     checkSession();
   }, []);
 
   const checkSession = async () => {
+    setOffline(false);
+    setBoot(true);
+
     try {
       const token = await getToken();
 
@@ -74,16 +80,47 @@ export default function AppNavigator() {
         setInitialRoute(nextStep);
       }
     } catch (error) {
-      // Invalid / expired token
-      await clearToken();
-
-      setInitialRoute('Splash');
+      if (error?.status === 401 || error?.status === 403) {
+        // Token is really invalid / expired / account blocked: log out
+        await clearToken();
+        setInitialRoute('Splash');
+      } else {
+        // No internet, server waking up or a temporary 5xx: keep the login and let the user retry
+        setOffline(true);
+      }
     } finally {
       setTimeout(() => {
         setBoot(false);
       }, 300);
     }
   };
+
+  if (!boot && offline) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.white,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 32,
+        }}
+      >
+        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy, textAlign: 'center' }}>
+          Unable to connect
+        </Text>
+        <Text style={{ marginTop: 8, color: '#64748B', textAlign: 'center' }}>
+          Please check your internet connection. You are still logged in.
+        </Text>
+        <Pressable
+          onPress={checkSession}
+          style={{ marginTop: 20, backgroundColor: colors.blue, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 12 }}
+        >
+          <Text style={{ color: colors.white, fontWeight: '800' }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (boot) {
     return (

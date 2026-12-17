@@ -53,7 +53,7 @@ export default function ReviewScreen({ navigation, route }) {
       form.claimedPrevious || 'no',
 
     hasPreviousPolicy:
-      form.hasPreviousPolicy === true,
+      form.claimedPrevious === 'yes',
 
     nomineeName: form.nominee?.name,
     nomineeRelationship:

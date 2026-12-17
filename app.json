@@ -5,38 +5,50 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-
-    "icon": "./assets/visezy-logo.png",
-
+    "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/visezy-logo.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#FFFFFF"
     },
-
     "assetBundlePatterns": [
       "**/*"
     ],
-
     "android": {
-      "package": "com.visezy.insurance"
+      "package": "com.visezy.insurance",
+      "versionCode": 1,
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
-
     "ios": {
-      "bundleIdentifier": "com.visezy.insurance"
+      "bundleIdentifier": "com.visezy.insurance",
+      "buildNumber": "1",
+      "supportsTablet": false
     },
-
     "plugins": [
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vinsure needs access to your photos only when you choose a document to upload.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-status-bar",
       "@react-native-community/datetimepicker",
-      "expo-sharing"
-    ],
-
-    "extra": {
-      "eas": {
-        "projectId": "49fd17b4-4d2c-457b-9362-c25c06a02057"
-      }
-    }
+      "expo-secure-store"
+    ]
   }
 }

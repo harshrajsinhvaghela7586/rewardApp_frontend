@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   Alert,
@@ -41,6 +41,14 @@ export default function AuthScreen({ navigation }) {
 
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  // seconds left before OTP can be requested again
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   /* ================= PHONE ================= */
 
@@ -72,6 +80,7 @@ export default function AuthScreen({ navigation }) {
       );
 
       setSent(true);
+      setCooldown(30);
 
       /*
        * Development:
@@ -105,7 +114,7 @@ export default function AuthScreen({ navigation }) {
   /* ================= RESEND OTP ================= */
 
   const resend = async () => {
-    if (phone.length !== 10) {
+    if (phone.length !== 10 || cooldown > 0) {
       return;
     }
 
@@ -114,6 +123,8 @@ export default function AuthScreen({ navigation }) {
     try {
       const response =
         await authApi.resendOtp(phone);
+
+      setCooldown(30);
 
       if (response?.otp) {
         Alert.alert(
@@ -400,18 +411,20 @@ export default function AuthScreen({ navigation }) {
 
               <Pressable
                 onPress={resend}
-                disabled={resending}
+                disabled={resending || cooldown > 0}
               >
                 <Text
                   style={[
                     styles.resendButton,
-                    resending &&
+                    (resending || cooldown > 0) &&
                     styles.resendDisabled,
                   ]}
                 >
                   {resending
                     ? 'Sending...'
-                    : 'Resend OTP'}
+                    : cooldown > 0
+                      ? `Resend OTP in ${cooldown}s`
+                      : 'Resend OTP'}
                 </Text>
               </Pressable>
             </View>

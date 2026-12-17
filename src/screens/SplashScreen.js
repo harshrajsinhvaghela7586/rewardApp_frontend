@@ -9,29 +9,18 @@ import {
   Animated,
   Easing,
   Image,
-  Pressable,
-  StatusBar,
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { colors } from '../theme/theme';
-import SplashScene from '../components/SplashScene';
+import AnimatedCar from '../components/AnimatedCar';
 import { bannerApi } from '../services/api';
-
-// Road (neeche wala dark hissa) ki height; loading UI isi par aata hai
-const ROAD_HEIGHT = 190;
 
 export default function SplashScreen({
   navigation,
 }) {
-  const { height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-
   const progress =
     useRef(new Animated.Value(0)).current;
 
@@ -44,7 +33,7 @@ export default function SplashScreen({
   const taglineOpacity =
     useRef(new Animated.Value(0)).current;
 
-  const loadingOpacity =
+  const roadOpacity =
     useRef(new Animated.Value(0)).current;
 
   const [loadingText, setLoadingText] =
@@ -112,23 +101,17 @@ export default function SplashScreen({
           'Loading banner images...'
         );
 
-        const results =
-          await Promise.all(
+        // Best effort only: a slow or broken image must never block the app
+        await Promise.race([
+          Promise.all(
             imageUrls.map((url) =>
-              Image.prefetch(url)
+              Image.prefetch(url).catch(() => false)
             )
-          );
-
-        const failed =
-          results.some(
-            (result) => result === false
-          );
-
-        if (failed) {
-          throw new Error(
-            'Some banner images failed to load.'
-          );
-        }
+          ),
+          new Promise((resolve) =>
+            setTimeout(resolve, 6000)
+          ),
+        ]);
       }
 
       setLoadingText(
@@ -142,13 +125,15 @@ export default function SplashScreen({
         error?.message
       );
 
-      setLoadingError(true);
-
+      /*
+       * Banners are only decoration. If they cannot be loaded
+       * (no internet, server waking up) we still open the app.
+       */
       setLoadingText(
-        'Unable to load. Please try again.'
+        'Starting Vinsure...'
       );
 
-      return false;
+      return true;
     }
   };
 
@@ -195,7 +180,7 @@ export default function SplashScreen({
       ),
 
       Animated.timing(
-        loadingOpacity,
+        roadOpacity,
         {
           toValue: 1,
           duration: 350,
@@ -245,81 +230,84 @@ export default function SplashScreen({
      INITIALIZATION
   ========================================= */
 
-useEffect(() => {
-  let mounted = true;
+  useEffect(() => {
+    let mounted = true;
 
-  runIntroAnimation();
-  startProgress();
+    runIntroAnimation();
 
-  const initialize = async () => {
-    /*
-     * Minimum splash duration.
-     *
-     * Splash banner API ka wait nahi karega.
-     * API background mein load hogi.
-     */
-    const minimumSplashTime = new Promise((resolve) =>
-      setTimeout(resolve, 2300)
-    );
+    startProgress();
 
-    /*
-     * Banner API background mein load hogi.
-     *
-     * IMPORTANT:
-     * Splash is request ka wait nahi karega.
-     * API fail hone par bhi Welcome open hoga.
-     */
-    preloadBanners().catch((error) => {
-      console.log(
-        'Background banner preload failed:',
-        error?.message
-      );
-    });
+    const initialize = async () => {
+      /*
+       * Minimum splash duration.
+       *
+       * Isse agar API bahut fast bhi ho,
+       * splash instantly disappear nahi hoga.
+       */
+      const minimumSplashTime =
+        new Promise((resolve) =>
+          setTimeout(
+            resolve,
+            2300
+          )
+        );
 
-    /*
-     * Sirf splash animation/duration ka wait.
-     */
-    await minimumSplashTime;
+      const bannerReady =
+        preloadBanners();
 
-    if (!mounted) {
-      return;
-    }
+      const [
+        isReady,
+      ] = await Promise.all([
+        bannerReady,
+        minimumSplashTime,
+      ]);
 
-    /*
-     * Progress ko smoothly 100% tak complete karo.
-     */
-    await finishProgress();
-
-    if (!mounted) {
-      return;
-    }
-
-    /*
-     * Small pause for smooth transition.
-     */
-    setTimeout(() => {
       if (!mounted) {
         return;
       }
 
-      navigation.replace('Welcome');
-    }, 250);
-  };
+      /*
+       * Agar banners/images load nahi hue,
+       * Splash par hi raho.
+       */
+      if (!isReady) {
+        return;
+      }
 
-  initialize();
+      await finishProgress();
 
-  return () => {
-    mounted = false;
-  };
-}, [
-  navigation,
-  progress,
-  logoOpacity,
-  logoScale,
-  taglineOpacity,
-  loadingOpacity,
-]);
+      if (!mounted) {
+        return;
+      }
 
+      /*
+       * Small pause after 100%.
+       * Transition thoda polished feel hoga.
+       */
+      setTimeout(() => {
+        if (!mounted) {
+          return;
+        }
+
+        navigation.replace(
+          'Welcome'
+        );
+      }, 250);
+    };
+
+    initialize();
+
+    return () => {
+      mounted = false;
+    };
+  }, [
+    navigation,
+    progress,
+    logoOpacity,
+    logoScale,
+    taglineOpacity,
+    roadOpacity,
+  ]);
 
   /* =========================================
      RETRY
@@ -357,15 +345,6 @@ useEffect(() => {
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent
-      />
-
-      {/* ============ FULL-SCREEN SCENERY + DRIVING CAR ============ */}
-
-      <SplashScene roadHeight={ROAD_HEIGHT} />
 
       {/* ================= BRAND ================= */}
 
@@ -373,11 +352,13 @@ useEffect(() => {
         style={[
           styles.brand,
           {
-            top: insets.top + height * 0.13,
-            opacity: logoOpacity,
+            opacity:
+              logoOpacity,
+
             transform: [
               {
-                scale: logoScale,
+                scale:
+                  logoScale,
               },
             ],
           },
@@ -392,7 +373,11 @@ useEffect(() => {
             resizeMode="contain"
           />
 
-          <Text style={styles.brandName}>
+          <Text
+            style={
+              styles.brandName
+            }
+          >
             Vinsure
           </Text>
         </View>
@@ -401,7 +386,8 @@ useEffect(() => {
           style={[
             styles.tagline,
             {
-              opacity: taglineOpacity,
+              opacity:
+                taglineOpacity,
             },
           ]}
         >
@@ -410,36 +396,133 @@ useEffect(() => {
         </Animated.Text>
       </Animated.View>
 
-      {/* ================= LOADING (road ke upar) ================= */}
+      {/* ================= ROAD SCENE ================= */}
 
       <Animated.View
         style={[
-          styles.loadingArea,
+          styles.scene,
           {
-            bottom: insets.bottom + 22,
-            opacity: loadingOpacity,
+            opacity:
+              roadOpacity,
           },
         ]}
       >
+        {/* sky glow */}
+        <View
+          style={
+            styles.skyGlow
+          }
+        />
+
+        {/* small clouds */}
+        <View
+          style={[
+            styles.cloud,
+            styles.cloudOne,
+          ]}
+        />
+
+        <View
+          style={[
+            styles.cloud,
+            styles.cloudTwo,
+          ]}
+        />
+
+        {/* distant hills */}
+        <View
+          style={
+            styles.hillBack
+          }
+        />
+
+        <View
+          style={
+            styles.hillFront
+          }
+        />
+
+        {/* road */}
+        <View
+          style={styles.road}
+        />
+
+        {/* road markings */}
+        <View
+          style={
+            styles.roadMarks
+          }
+        >
+          <View
+            style={
+              styles.roadMark
+            }
+          />
+
+          <View
+            style={
+              styles.roadMark
+            }
+          />
+
+          <View
+            style={
+              styles.roadMark
+            }
+          />
+
+          <View
+            style={
+              styles.roadMark
+            }
+          />
+        </View>
+
+        {/* OUR CAR */}
+        <AnimatedCar />
+      </Animated.View>
+
+      {/* ================= LOADING ================= */}
+
+      <View
+        style={
+          styles.loadingArea
+        }
+      >
         {!loadingError ? (
           <>
-            <View style={styles.loaderRow}>
+            <View
+              style={
+                styles.loaderRow
+              }
+            >
               <ActivityIndicator
                 size="small"
-                color="#FFFFFF"
+                color={
+                  colors.blue
+                }
               />
 
-              <Text style={styles.loadingText}>
+              <Text
+                style={
+                  styles.loadingText
+                }
+              >
                 {loadingText}
               </Text>
             </View>
 
-            <View style={styles.progressTrack}>
+            <View
+              style={
+                styles.progressTrack
+              }
+            >
               <Animated.View
                 style={[
                   styles.progressFill,
                   {
-                    width: progressWidth,
+                    width:
+                      progressWidth,
                   },
                 ]}
               />
@@ -447,24 +530,33 @@ useEffect(() => {
           </>
         ) : (
           <>
-            <Text style={styles.errorText}>
+            <Text
+              style={
+                styles.errorText
+              }
+            >
               {loadingText}
             </Text>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.retryButton,
-                pressed && styles.retryPressed,
-              ]}
-              onPress={handleRetry}
+            <Animated.View
+              style={
+                styles.retryButton
+              }
             >
-              <Text style={styles.retryText}>
+              <Text
+                style={
+                  styles.retryText
+                }
+                onPress={
+                  handleRetry
+                }
+              >
                 Try Again
               </Text>
-            </Pressable>
+            </Animated.View>
           </>
         )}
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -472,111 +564,236 @@ useEffect(() => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#D6E8FF',
+    backgroundColor:
+      '#FFFFFF',
+    alignItems: 'center',
+    justifyContent:
+      'center',
     overflow: 'hidden',
   },
 
   /* ================= BRAND ================= */
 
   brand: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
+    alignItems:
+      'center',
+    marginBottom: 25,
   },
 
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection:
+      'row',
+    alignItems:
+      'center',
+    justifyContent:
+      'center',
     marginBottom: 14,
   },
 
   logo: {
     width: 105,
     height: 38,
-    marginLeft: -40,
   },
 
   brandName: {
     marginLeft: -28,
     fontSize: 24,
     fontWeight: '900',
-    color: colors.navy,
-    letterSpacing: -0.5,
+    color:
+      colors.navy,
+    letterSpacing:
+      -0.5,
   },
 
   tagline: {
     marginTop: 5,
     fontSize: 13,
     lineHeight: 19,
-    color: '#4A5E80',
-    textAlign: 'center',
+    color:
+      '#64748B',
+    textAlign:
+      'center',
     fontWeight: '600',
+  },
+
+  /* ================= SCENE ================= */
+
+  scene: {
+    width: '100%',
+    height: 180,
+    position:
+      'relative',
+    overflow:
+      'hidden',
+    backgroundColor:
+      '#F2F7FD',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor:
+      '#E2EBF7',
+    alignItems:
+      'center',
+    justifyContent:
+      'flex-end',
+  },
+
+  skyGlow: {
+    position:
+      'absolute',
+    width: 230,
+    height: 110,
+    borderRadius: 100,
+    backgroundColor:
+      '#E7F1FF',
+    top: 10,
+    alignSelf:
+      'center',
+  },
+
+  cloud: {
+    position:
+      'absolute',
+    height: 18,
+    borderRadius: 20,
+    backgroundColor:
+      'rgba(255,255,255,0.85)',
+  },
+
+  cloudOne: {
+    width: 65,
+    top: 38,
+    left: 8,
+  },
+
+  cloudTwo: {
+    width: 45,
+    top: 65,
+    right: 14,
+  },
+
+  hillBack: {
+    position:
+      'absolute',
+    width: 260,
+    height: 95,
+    borderRadius: 130,
+    backgroundColor:
+      '#DDECFB',
+    bottom: 38,
+    left: -85,
+  },
+
+  hillFront: {
+    position:
+      'absolute',
+    width: 300,
+    height: 80,
+    borderRadius: 150,
+    backgroundColor:
+      '#D4E7F9',
+    bottom: 28,
+    right: -100,
+  },
+
+  road: {
+    position:
+      'absolute',
+    width: '120%',
+    height: 52,
+    bottom: 0,
+    backgroundColor:
+      '#E7EEF7',
+  },
+
+  roadMarks: {
+    position:
+      'absolute',
+    bottom: 22,
+    width: '100%',
+    flexDirection:
+      'row',
+    justifyContent:
+      'space-around',
+    paddingHorizontal: 8,
+  },
+
+  roadMark: {
+    width: 34,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor:
+      '#B9C9DC',
   },
 
   /* ================= LOADING ================= */
 
   loadingArea: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 46,
+    alignItems:
+      'center',
+    marginTop: 18,
+    minHeight: 42,
+    justifyContent:
+      'center',
   },
 
   loaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection:
+      'row',
+    alignItems:
+      'center',
+    justifyContent:
+      'center',
   },
 
   progressTrack: {
-    width: 170,
-    height: 5,
+    width: 145,
+    height: 4,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    overflow: 'hidden',
-    marginTop: 10,
+    backgroundColor:
+      '#E1E8F1',
+    overflow:
+      'hidden',
+    marginTop: 9,
   },
 
   progressFill: {
     height: '100%',
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor:
+      colors.blue,
   },
 
   loadingText: {
     marginLeft: 8,
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.7,
-    color: '#D5E3FA',
+    color:
+      '#8A98AD',
   },
 
   errorText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    color: '#E4EDFB',
-    textAlign: 'center',
+    color:
+      '#8A98AD',
+    textAlign:
+      'center',
   },
 
   retryButton: {
-    marginTop: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-  },
-
-  retryPressed: {
-    opacity: 0.8,
+    marginTop: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor:
+      '#EEF5FF',
   },
 
   retryText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    color: colors.blue,
+    color:
+      colors.blue,
   },
 });

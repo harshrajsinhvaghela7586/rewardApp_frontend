@@ -1,11 +1,56 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 
-const RAW_URL = process.env.EXPO_PUBLIC_API_URL || '';
-const BASE_URL = RAW_URL.replace(/\/$/, '');
+/*
+ * API base URL.
+ * EXPO_PUBLIC_API_URL may be given with or without the trailing "/api"
+ * (e.g. https://my-backend.onrender.com or https://my-backend.onrender.com/api).
+ * Both work, because every backend route lives under /api.
+ */
+const RAW_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+
+export const BASE_URL = /\/api$/i.test(RAW_URL) ? RAW_URL : `${RAW_URL}/api`;
+
+// Render free servers can take ~30-50 s to wake up, so allow a generous timeout
+const REQUEST_TIMEOUT_MS = 45000;
+
+/* ------------------------------------------------------------------ */
+/* Login token: kept in the phone's secure storage (Keychain/Keystore) */
+/* ------------------------------------------------------------------ */
+
+const TOKEN_KEY = 'authToken';
+
+export async function saveToken(token) {
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  // remove the old, less secure copy if it exists
+  await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+}
+
+export async function getToken() {
+  const secure = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+  if (secure) return secure;
+
+  // One-time migration for people who logged in with an older app version
+  const legacy = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
+  if (legacy) {
+    await saveToken(legacy).catch(() => {});
+    return legacy;
+  }
+  return null;
+}
+
+export async function clearToken() {
+  await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+  await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP helper                                                          */
+/* ------------------------------------------------------------------ */
 
 export async function api(path, options = {}) {
-  const token = await AsyncStorage.getItem('authToken');
+  const token = await getToken();
 
   const headers = {
     ...(options.headers || {}),
@@ -19,15 +64,34 @@ export async function api(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-  ...options,
-  headers: {
-    ...headers,
-    'Cache-Control': 'no-cache',
-    Pragma: 'no-cache',
-  },
-  cache: 'no-store',
-});
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response;
+
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        ...headers,
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
+      },
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const error = new Error(
+      err?.name === 'AbortError'
+        ? 'The server is taking too long to respond. Please try again.'
+        : 'Unable to connect. Please check your internet connection and try again.'
+    );
+    error.isNetworkError = true;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+
   const text = await response.text();
 
   let data = {};
@@ -80,21 +144,12 @@ export const authApi = {
       }),
     }),
 };
-export async function saveToken(token) {
-  await AsyncStorage.setItem('authToken', token);
-}
 
 export const bannerApi = {
   list: () => api('/banners'),
 };
 
-export async function clearToken() {
-  await AsyncStorage.removeItem('authToken');
-}
 
-export async function getToken() {
-  return AsyncStorage.getItem('authToken');
-}
 
 export const userApi = {
   me: () => api('/user/me'),
@@ -157,4 +212,8 @@ export const policyApi = {
 
   history: () =>
     api('/policy/scratch-history'),
+
+  // Short-lived (2 min) link to download the user's own policy PDF
+  downloadLink: () =>
+    api('/policy/my-policy/download-link'),
 };
