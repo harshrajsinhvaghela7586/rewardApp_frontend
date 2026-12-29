@@ -49,6 +49,7 @@ const CELL = 12;
 export default function ScratchCard({
   amount = 0,
   revealed = false,
+  loading = false,
   onReveal,
 }) {
   const { width: screenWidth } =
@@ -273,7 +274,7 @@ export default function ScratchCard({
         </Text>
 
         <Text style={styles.prizeAmount}>
-          {amount > 0 ? `₹${amount}` : '🎁'}
+          {amount > 0 ? `₹${amount}` : loading ? '...' : '🎁'}
         </Text>
 
         <Text style={styles.prizeSub}>

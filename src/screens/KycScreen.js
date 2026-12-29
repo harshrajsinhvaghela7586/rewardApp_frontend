@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
   Alert,
@@ -14,6 +14,7 @@ import Button from '../components/Button';
 import Progress from '../components/Progress';
 
 import { pickImage } from '../utils/picker';
+import { collectErrors, focusFirst } from '../utils/forms';
 import { colors, spacing } from '../theme/theme';
 
 export default function KycScreen({ navigation, route }) {
@@ -23,6 +24,10 @@ export default function KycScreen({ navigation, route }) {
   const [aadhaarBack, setAadhaarBack] = useState(null);
   const [pan, setPan] = useState(null);
 
+  const [errors, setErrors] = useState({});
+  const refs = { aadhaarFront: useRef(null), aadhaarBack: useRef(null), pan: useRef(null) };
+  const clear = (k) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
+
   const [loading, setLoading] = useState(false);
 
   const handleAadhaarFront = async () => {
@@ -31,6 +36,7 @@ export default function KycScreen({ navigation, route }) {
 
       if (file) {
         setAadhaarFront(file);
+        clear('aadhaarFront');
       }
     } catch (error) {
       Alert.alert(
@@ -46,6 +52,7 @@ export default function KycScreen({ navigation, route }) {
 
       if (file) {
         setAadhaarBack(file);
+        clear('aadhaarBack');
       }
     } catch (error) {
       Alert.alert(
@@ -61,6 +68,7 @@ export default function KycScreen({ navigation, route }) {
 
       if (file) {
         setPan(file);
+        clear('pan');
       }
     } catch (error) {
       Alert.alert(
@@ -71,27 +79,14 @@ export default function KycScreen({ navigation, route }) {
   };
 
   const handleContinue = () => {
-    if (!aadhaarFront) {
-      Alert.alert(
-        'Aadhaar Front Required',
-        'Please upload the front side of your Aadhaar card.'
-      );
-      return;
-    }
-
-    if (!aadhaarBack) {
-      Alert.alert(
-        'Aadhaar Back Required',
-        'Please upload the back side of your Aadhaar card.'
-      );
-      return;
-    }
-
-    if (!pan) {
-      Alert.alert(
-        'PAN Required',
-        'Please upload your PAN card before continuing.'
-      );
+    const { errors: found, first } = collectErrors([
+      ['aadhaarFront', aadhaarFront ? '' : 'Upload the front side of your Aadhaar card'],
+      ['aadhaarBack', aadhaarBack ? '' : 'Upload the back side of your Aadhaar card'],
+      ['pan', pan ? '' : 'Upload your PAN card'],
+    ]);
+    setErrors(found);
+    if (first) {
+      focusFirst(refs, first);
       return;
     }
 
@@ -141,6 +136,8 @@ export default function KycScreen({ navigation, route }) {
         </View>
 
         <UploadBox
+          ref={refs.aadhaarFront}
+          error={errors.aadhaarFront}
           title={
             aadhaarFront
               ? 'Aadhaar Front Selected'
@@ -174,6 +171,8 @@ export default function KycScreen({ navigation, route }) {
         </View>
 
         <UploadBox
+          ref={refs.aadhaarBack}
+          error={errors.aadhaarBack}
           title={
             aadhaarBack
               ? 'Aadhaar Back Selected'
@@ -207,6 +206,8 @@ export default function KycScreen({ navigation, route }) {
         </View>
 
         <UploadBox
+          ref={refs.pan}
+          error={errors.pan}
           title={
             pan
               ? 'PAN Card Selected'
@@ -279,7 +280,7 @@ const styles = StyleSheet.create({
   },
 
   requiredText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.blue,
   },

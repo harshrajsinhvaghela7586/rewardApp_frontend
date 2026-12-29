@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   },
 
   readyText: {
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 15,
     color: '#527466',
   },
@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
   },
 
   sectionSubtitle: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 2,
   },
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   },
 
   documentName: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 4,
   },
@@ -589,7 +589,7 @@ const styles = StyleSheet.create({
   },
 
   statusText: {
-    fontSize: 8.5,
+    fontSize: 11,
     fontWeight: '900',
   },
 
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
   },
 
   checkText: {
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 16,
     color: colors.muted,
   },
@@ -675,14 +675,14 @@ const styles = StyleSheet.create({
   },
 
   securityTitle: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '900',
     color: '#32694F',
     marginBottom: 2,
   },
 
   securityText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 14,
     color: '#527466',
   },
@@ -694,8 +694,8 @@ const styles = StyleSheet.create({
 
   submitHint: {
     textAlign: 'center',
-    fontSize: 8.5,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 15,
     color: colors.muted,
     marginTop: 8,
     paddingHorizontal: 15,

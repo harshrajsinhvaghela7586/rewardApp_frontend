@@ -26,7 +26,7 @@ import Screen from '../components/Screen';
 
 import {
   policyApi,
-  clearToken,
+  logout as logoutSession,
   userApi,
 } from '../services/api';
 
@@ -107,7 +107,7 @@ export default function HomeScreen({ navigation }) {
 };
 
   const logout = async () => {
-    await clearToken();
+    await logoutSession();
 
     navigation.reset({
       index: 0,
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
   },
 
   heroKicker: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '900',
     color: '#D8E6FF',
     letterSpacing: 1,
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
   },
 
   heroSub: {
-    fontSize: 10.5,
+    fontSize: 11,
     color: '#E5EEFF',
     marginTop: 4,
   },
@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
   },
 
   heroStatusText: {
-    fontSize: 8.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#DDF5E8',
     marginLeft: 5,
@@ -693,7 +693,7 @@ const styles = StyleSheet.create({
   },
 
   sectionSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 2,
   },
@@ -758,7 +758,7 @@ const styles = StyleSheet.create({
   },
 
   cardText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 14,
     color: colors.muted,
     marginTop: 3,
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
   },
 
   cardStatusText: {
-    fontSize: 7.5,
+    fontSize: 11,
     fontWeight: '900',
   },
 
@@ -846,15 +846,15 @@ const styles = StyleSheet.create({
   },
 
   trustTitle: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.navy,
     marginBottom: 2,
   },
 
   trustText: {
-    fontSize: 9,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 15,
     color: colors.muted,
   },
 
@@ -896,7 +896,7 @@ const styles = StyleSheet.create({
   },
 
   navText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
     color: '#8A96A8',
     marginTop: 3,

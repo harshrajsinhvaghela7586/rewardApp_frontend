@@ -765,7 +765,7 @@ const styles = StyleSheet.create({
 
   loadingText: {
     marginLeft: 8,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
     color:
@@ -773,7 +773,7 @@ const styles = StyleSheet.create({
   },
 
   errorText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color:
       '#8A98AD',
@@ -791,7 +791,7 @@ const styles = StyleSheet.create({
   },
 
   retryText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color:
       colors.blue,

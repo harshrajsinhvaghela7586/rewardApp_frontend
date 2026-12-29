@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   Alert,
@@ -25,8 +25,12 @@ import Button from '../components/Button';
 
 import {
   authApi,
-  saveToken,
+  getLastLogin,
+  rememberLogin,
+  saveSession,
 } from '../services/api';
+import PasswordMeter, { passwordProblem } from '../components/PasswordRules';
+import { phoneMessage, digitsOnly, focusFirst } from '../utils/forms';
 
 import {
   colors,
@@ -38,6 +42,41 @@ export default function AuthScreen({ navigation }) {
   const [otp, setOtp] = useState('');
 
   const [sent, setSent] = useState(false);
+
+  // 'password' = mobile + password (returning users)
+  // 'otp'      = first time / no password yet
+  // 'reset'    = forgot password: OTP, then a new password
+  const [mode, setMode] = useState('otp');
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  // returning users who already have a password land on the password tab
+  useEffect(() => {
+    getLastLogin().then((last) => {
+      if (last?.phone) {
+        setPhone(last.phone);
+        if (last.hasPassword) setMode('password');
+      }
+    });
+  }, []);
+
+  const [errors, setErrors] = useState({});
+  const refs = { phone: useRef(null), password: useRef(null), otp: useRef(null), newPassword: useRef(null) };
+  const clear = (k) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
+  const fail = (key, message) => {
+    setErrors({ [key]: message });
+    focusFirst(refs, key);
+  };
+
+  const switchMode = (next) => {
+    setErrors({});
+    setMode(next);
+    setSent(false);
+    setOtp('');
+    setPassword('');
+    setNewPassword('');
+    setCooldown(0);
+  };
 
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -59,18 +98,14 @@ export default function AuthScreen({ navigation }) {
       .slice(0, 10);
 
     setPhone(digits);
+    clear('phone');
   };
 
   /* ================= SEND OTP ================= */
 
   const send = async () => {
-    if (phone.length !== 10) {
-      Alert.alert(
-        'Invalid number',
-        'Please enter a valid 10-digit mobile number.'
-      );
-      return;
-    }
+    const phoneProblem = phoneMessage(phone);
+    if (phoneProblem) return fail('phone', phoneProblem);
 
     setLoading(true);
 
@@ -113,7 +148,7 @@ export default function AuthScreen({ navigation }) {
 
   /* ================= RESEND OTP ================= */
 
-  const resend = async () => {
+  const resend = async (via) => {
     if (phone.length !== 10 || cooldown > 0) {
       return;
     }
@@ -122,7 +157,7 @@ export default function AuthScreen({ navigation }) {
 
     try {
       const response =
-        await authApi.resendOtp(phone);
+        await authApi.resendOtp(phone, via);
 
       setCooldown(30);
 
@@ -148,84 +183,90 @@ export default function AuthScreen({ navigation }) {
     }
   };
 
+  /* ================= AFTER LOGIN ================= */
+
+  // Where the user must go next (same rules as before)
+  const targetAfterLogin = (response) => {
+    const nextStep = response?.application?.nextStep || 'Vehicle';
+    const isFirstTime = response?.application?.isFirstTime === true;
+
+    if (isFirstTime && nextStep === 'Vehicle') {
+      return { name: 'ReferralCode', params: { phone } };
+    }
+    if (nextStep === 'Home') return { name: 'Home' };
+    return { name: nextStep, params: { form: { phone } } };
+  };
+
+  const finishLogin = async (response, offerPassword) => {
+    await saveSession(response);
+    const hasPassword = response?.user?.hasPassword === true;
+    await rememberLogin(phone, hasPassword);
+
+    const target = targetAfterLogin(response);
+
+    // first OTP login and no password yet: offer to create one (can be skipped)
+    if (offerPassword && !hasPassword) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'SetPassword', params: { next: target, phone } }],
+      });
+      return;
+    }
+    navigation.reset({ index: 0, routes: [target] });
+  };
+
   /* ================= VERIFY OTP ================= */
 
   const verify = async () => {
-    if (otp.length !== 6) {
-      Alert.alert(
-        'Invalid OTP',
-        'Please enter the 6-digit OTP.'
-      );
-      return;
+    if (otp.length !== 6) return fail('otp', otp ? 'OTP must be exactly 6 digits' : 'Enter the 6-digit OTP');
+
+    if (mode === 'reset') {
+      const problem = !newPassword ? 'Enter a new password' : passwordProblem(newPassword);
+      if (problem) return fail('newPassword', problem);
     }
 
     setLoading(true);
 
     try {
-      const response =
-        await authApi.verifyOtp(
-          phone,
-          otp
-        );
-
-      await saveToken(response.token);
-
-      const nextStep =
-        response?.application?.nextStep ||
-        'Vehicle';
-
-      const isFirstTime =
-        response?.application?.isFirstTime === true;
-
-      if (
-        isFirstTime &&
-        nextStep === 'Vehicle'
-      ) {
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'ReferralCode',
-              params: {
-                phone,
-              },
-            },
-          ],
-        });
-
-        return;
-      }
-
-      if (nextStep === 'Home') {
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'Home',
-            },
-          ],
-        });
+      if (mode === 'reset') {
+        const response = await authApi.resetPassword(phone, otp, newPassword);
+        await finishLogin(response, false);
       } else {
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name: nextStep,
-              params: {
-                form: {
-                  phone,
-                },
-              },
-            },
-          ],
-        });
+        const response = await authApi.verifyOtp(phone, otp);
+        await finishLogin(response, true);
       }
     } catch (error) {
-      Alert.alert(
-        'Verification Failed',
-        error?.message ||
-        'Unable to verify OTP. Please try again.'
-      );
+      // Wrong / expired OTP is shown under the OTP box; connection problems are shown as a pop-up
+      if (error?.status && error.status < 500) {
+        fail('otp', error?.message || 'This OTP is not correct. Please check and try again.');
+      } else {
+        Alert.alert(
+          mode === 'reset' ? 'Reset Failed' : 'Verification Failed',
+          error?.message || 'Unable to verify OTP. Please try again.'
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /* ================= PASSWORD LOGIN ================= */
+
+  const loginWithPassword = async () => {
+    const phoneProblem = phoneMessage(phone);
+    if (phoneProblem) return fail('phone', phoneProblem);
+    if (!password) return fail('password', 'Enter your password');
+
+    setLoading(true);
+    try {
+      const response = await authApi.loginPassword(phone, password);
+      await finishLogin(response, false);
+    } catch (error) {
+      if (error?.status && error.status < 500) {
+        fail('password', error?.message || 'Mobile number or password is not correct');
+      } else {
+        Alert.alert('Login Failed', error?.message || 'Unable to login. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -245,17 +286,42 @@ export default function AuthScreen({ navigation }) {
 
         <Header
           title={
-            sent
-              ? 'Verify your number'
-              : 'Enter your mobile number'
+            mode === 'password'
+              ? 'Welcome back'
+              : mode === 'reset'
+                ? sent ? 'Reset your password' : 'Forgot password'
+                : sent
+                  ? 'Verify your number'
+                  : 'Enter your mobile number'
           }
           step="01"
           subtitle={
-            sent
-              ? 'We sent a 6-digit OTP to your mobile number.'
-              : 'We will send an OTP to securely verify your mobile number.'
+            mode === 'password'
+              ? 'Login with your mobile number and password.'
+              : sent
+                ? 'We sent a 6-digit OTP to your WhatsApp (or SMS) number.'
+                : 'We will send an OTP on WhatsApp to securely verify your mobile number.'
           }
         />
+
+        {/* ================= LOGIN TYPE ================= */}
+
+        {!sent && mode !== 'reset' && (
+          <View style={styles.tabs}>
+            <Pressable
+              style={[styles.tab, mode === 'password' && styles.tabOn]}
+              onPress={() => switchMode('password')}
+            >
+              <Text style={[styles.tabText, mode === 'password' && styles.tabTextOn]}>Password</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.tab, mode === 'otp' && styles.tabOn]}
+              onPress={() => switchMode('otp')}
+            >
+              <Text style={[styles.tabText, mode === 'otp' && styles.tabTextOn]}>OTP (new user)</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* ================= PHONE CARD ================= */}
 
@@ -298,6 +364,7 @@ export default function AuthScreen({ navigation }) {
         {/* ================= PHONE INPUT ================= */}
 
         <Input
+          ref={refs.phone}
           label="Mobile Number"
           value={phone}
           onChangeText={handlePhoneChange}
@@ -305,11 +372,37 @@ export default function AuthScreen({ navigation }) {
           maxLength={10}
           editable={!sent}
           placeholder="10-digit mobile number"
+          autoComplete="tel"
+          error={errors.phone}
         />
 
         {/* ================= OTP ================= */}
 
-        {!sent ? (
+        {mode === 'password' ? (
+          <>
+            <Input
+              ref={refs.password}
+              error={errors.password}
+              label="Password"
+              value={password}
+              onChangeText={(v) => { setPassword(v); clear('password'); }}
+              maxLength={200}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="current-password"
+              placeholder="Your password"
+            />
+
+            <Button title="Login" loading={loading} onPress={loginWithPassword} />
+
+            <Pressable onPress={() => switchMode('reset')} style={styles.forgot}>
+              <Text style={styles.forgotText}>Forgot password?</Text>
+            </Pressable>
+            <Pressable onPress={() => switchMode('otp')} style={styles.forgot}>
+              <Text style={styles.resendLabel}>No password yet? Login with OTP</Text>
+            </Pressable>
+          </>
+        ) : !sent ? (
           <>
             <View style={styles.securityBox}>
               <ShieldCheck
@@ -380,24 +473,41 @@ export default function AuthScreen({ navigation }) {
             {/* ================= OTP INPUT ================= */}
 
             <Input
+              ref={refs.otp}
+              error={errors.otp}
               label="6-Digit OTP"
               value={otp}
+              autoComplete="sms-otp"
+              textContentType="oneTimeCode"
               onChangeText={(value) => {
-                setOtp(
-                  value
-                    .replace(/\D/g, '')
-                    .slice(0, 6)
-                );
+                setOtp(digitsOnly(value, 6));
+                clear('otp');
               }}
               keyboardType="number-pad"
               maxLength={6}
               placeholder="••••••"
             />
 
+            {mode === 'reset' && (
+              <Input
+                ref={refs.newPassword}
+                error={errors.newPassword}
+                label="New password"
+                value={newPassword}
+                maxLength={64}
+                onChangeText={(v) => { setNewPassword(v); clear('newPassword'); }}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="new-password"
+                placeholder="Create a strong password"
+              />
+            )}
+            {mode === 'reset' && <PasswordMeter password={newPassword} />}
+
             {/* ================= VERIFY ================= */}
 
             <Button
-              title="Verify & Continue"
+              title={mode === 'reset' ? 'Reset password & login' : 'Verify & Continue'}
               loading={loading}
               onPress={verify}
             />
@@ -410,7 +520,7 @@ export default function AuthScreen({ navigation }) {
               </Text>
 
               <Pressable
-                onPress={resend}
+                onPress={() => resend()}
                 disabled={resending || cooldown > 0}
               >
                 <Text
@@ -429,6 +539,16 @@ export default function AuthScreen({ navigation }) {
               </Pressable>
             </View>
 
+            <Pressable
+              onPress={() => resend('sms')}
+              disabled={resending || cooldown > 0}
+              style={styles.forgot}
+            >
+              <Text style={[styles.forgotText, (resending || cooldown > 0) && styles.resendDisabled]}>
+                Didn't get it on WhatsApp? Send by SMS
+              </Text>
+            </Pressable>
+
             <Text style={styles.expireText}>
               OTP is valid for a limited time.
             </Text>
@@ -441,6 +561,28 @@ export default function AuthScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+
+  /* ================= LOGIN TYPE TABS ================= */
+
+  tabs: {
+    flexDirection: 'row',
+    marginBottom: 14,
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: '#EEF2F8',
+  },
+  tab: {
+    flex: 1,
+    height: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabOn: { backgroundColor: '#FFFFFF' },
+  tabText: { fontSize: 12, fontWeight: '800', color: '#7B8BA0' },
+  tabTextOn: { color: colors.blue },
+  forgot: { alignItems: 'center', marginTop: 14, padding: 4 },
+  forgotText: { fontSize: 12, fontWeight: '800', color: colors.blue },
 
   /* ================= PHONE CARD ================= */
 
@@ -483,7 +625,7 @@ const styles = StyleSheet.create({
   },
 
   sectionSubtitle: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -510,7 +652,7 @@ const styles = StyleSheet.create({
 
     marginLeft: 9,
 
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 15,
 
     color: '#5E7087',
@@ -559,7 +701,7 @@ const styles = StyleSheet.create({
   },
 
   lockText: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -582,7 +724,7 @@ const styles = StyleSheet.create({
   },
 
   otpSubtitle: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
     maxWidth: 275,
@@ -622,7 +764,7 @@ const styles = StyleSheet.create({
 
     marginTop: 10,
 
-    fontSize: 9,
+    fontSize: 11,
 
     color: '#9AA8BA',
   },

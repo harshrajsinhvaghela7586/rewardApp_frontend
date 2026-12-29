@@ -12,6 +12,9 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://your-backend.onrender.com"
+      },
+      "ios": {
+        "simulator": false
       }
     },
     "production": {
@@ -21,6 +24,9 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://your-backend.onrender.com"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
       }
     }
   },
@@ -29,6 +35,9 @@
       "android": {
         "track": "internal",
         "releaseStatus": "draft"
+      },
+      "ios": {
+        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID"
       }
     }
   }

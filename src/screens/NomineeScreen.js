@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
-  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -9,17 +8,18 @@ import {
   View,
 } from 'react-native';
 
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateSheet, { parseDmy } from '../components/DateSheet';
 import { UserRound } from 'lucide-react-native';
 
 import Screen from '../components/Screen';
 import Header from '../components/Header';
 import Input from '../components/Input';
+import Field from '../components/Field';
 import Button from '../components/Button';
 import Progress from '../components/Progress';
 
 import { colors, radius, spacing } from '../theme/theme';
-import { validName } from '../utils/picker';
+import { collectErrors, focusFirst, nameMessage, phoneMessage, lettersOnly, digitsOnly, NAME_MAX } from '../utils/forms';
 
 export default function NomineeScreen({ navigation, route }) {
   const form = route.params?.form || {};
@@ -31,6 +31,9 @@ export default function NomineeScreen({ navigation, route }) {
     mobile: '',
   });
 
+  const [errors, setErrors] = useState({});
+  const refs = { name: useRef(null), relationship: useRef(null), dob: useRef(null), mobile: useRef(null) };
+  const clear = (k) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
   const [datePicker, setDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -49,30 +52,23 @@ export default function NomineeScreen({ navigation, route }) {
     return `${day}/${month}/${year}`;
   };
 
-  const handleDateChange = (event, selectedDate) => {
-    if (Platform.OS === 'android') {
-      setDatePicker(false);
-    }
-
-    if (!selectedDate) {
-      return;
-    }
-
+  const handleDateChange = (selectedDate) => {
+    setDatePicker(false);
     set('dob', formatDate(selectedDate));
+    clear('dob');
   };
 
   const handleContinue = () => {
-    const valid =
-      validName(nominee.name.trim()) &&
-      nominee.relationship.trim() &&
-      nominee.dob &&
-      /^\d{10}$/.test(nominee.mobile);
-
-    if (!valid) {
-      Alert.alert(
-        'Check nominee details',
-        'Please complete all nominee details correctly.'
-      );
+    const rel = nominee.relationship.trim();
+    const { errors: found, first } = collectErrors([
+      ['name', nameMessage(nominee.name, 'the nominee name')],
+      ['relationship', !rel ? 'Enter the relationship (for example Spouse, Parent)' : !/^[A-Za-z .'-]{2,50}$/.test(rel) ? 'Relationship can have letters only' : ''],
+      ['dob', nominee.dob ? '' : 'Select the nominee date of birth'],
+      ['mobile', phoneMessage(nominee.mobile)],
+    ]);
+    setErrors(found);
+    if (first) {
+      focusFirst(refs, first);
       return;
     }
 
@@ -131,33 +127,32 @@ export default function NomineeScreen({ navigation, route }) {
         </View>
 
         <Input
+          ref={refs.name}
           label="Full Name"
           value={nominee.name}
-          onChangeText={(value) => set('name', value)}
+          onChangeText={(value) => { set('name', lettersOnly(value)); clear('name'); }}
           placeholder="Enter nominee full name"
           autoCapitalize="words"
-          error={
-            nominee.name && !validName(nominee.name)
-              ? 'Enter a valid name'
-              : ''
-          }
+          maxLength={NAME_MAX}
+          returnKeyType="next"
+          onSubmitEditing={() => refs.relationship.current?.focus()}
+          error={errors.name}
         />
 
         <Input
+          ref={refs.relationship}
           label="Relationship"
           value={nominee.relationship}
-          onChangeText={(value) => set('relationship', value)}
+          onChangeText={(value) => { set('relationship', lettersOnly(value).slice(0, 50)); clear('relationship'); }}
           placeholder="e.g. Spouse, Parent, Sibling"
           autoCapitalize="words"
+          maxLength={50}
+          error={errors.relationship}
         />
 
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            Date of Birth
-          </Text>
-
+        <Field ref={refs.dob} label="Date of Birth" error={errors.dob}>
           <Pressable
-            style={styles.dateInput}
+            style={[styles.dateInput, errors.dob && styles.dateError]}
             onPress={() => setDatePicker(true)}
           >
             <Text
@@ -173,36 +168,28 @@ export default function NomineeScreen({ navigation, route }) {
               📅
             </Text>
           </Pressable>
-        </View>
+        </Field>
 
         <Input
+          ref={refs.mobile}
           label="Mobile Number"
           value={nominee.mobile}
-          onChangeText={(value) =>
-            set(
-              'mobile',
-              value.replace(/\D/g, '').slice(0, 10)
-            )
-          }
+          onChangeText={(value) => { set('mobile', digitsOnly(value, 10)); clear('mobile'); }}
+          error={errors.mobile}
           keyboardType="number-pad"
           maxLength={10}
           placeholder="10-digit mobile number"
         />
       </View>
 
-      {datePicker && (
-        <DateTimePicker
-          value={new Date(2000, 0, 1)}
-          mode="date"
-          display={
-            Platform.OS === 'ios'
-              ? 'spinner'
-              : 'default'
-          }
-          maximumDate={new Date()}
-          onChange={handleDateChange}
-        />
-      )}
+      <DateSheet
+        visible={datePicker}
+        value={parseDmy(nominee.dob)}
+        initial={new Date(2000, 0, 1)}
+        maximumDate={new Date()}
+        onConfirm={handleDateChange}
+        onCancel={() => setDatePicker(false)}
+      />
 
       <View style={styles.infoCard}>
         <Text style={styles.infoTitle}>
@@ -275,7 +262,7 @@ const styles = StyleSheet.create({
   },
 
   requiredText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.blue,
   },
@@ -301,6 +288,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+
+  dateError: {
+    borderColor: colors.danger,
   },
 
   dateText: {

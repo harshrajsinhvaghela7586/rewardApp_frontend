@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
   Alert,
@@ -28,14 +28,17 @@ export default function ReferralCodeScreen({
 
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const codeRef = useRef(null);
+  const showError = (message) => {
+    setError(message);
+    codeRef.current?.focus();
+  };
 const handleContinue = async () => {
   const referralCode = code.trim().toUpperCase();
 
   if (!referralCode) {
-    Alert.alert(
-      'Referral Code Required',
-      'Please enter a referral code to continue.'
-    );
+    showError('Enter a referral code, or tap Skip');
     return;
   }
 
@@ -50,12 +53,9 @@ const handleContinue = async () => {
         referralCode,
       },
     });
-  } catch (error) {
-    Alert.alert(
-      'Invalid Referral Code',
-      error?.message ||
-        'Please enter a valid referral code.'
-    );
+  } catch (err) {
+    if (err?.status && err.status < 500) showError(err?.message || 'This referral code is not valid');
+    else Alert.alert('Could not check the code', err?.message || 'Please try again.');
   } finally {
     setLoading(false);
   }
@@ -92,10 +92,7 @@ const handleSkip = async () => {
       code.trim().toUpperCase();
 
     if (!referralCode) {
-      Alert.alert(
-        'Referral Code',
-        'Please enter a referral code or skip this step.'
-      );
+      showError('Enter a referral code, or tap Skip');
       return;
     }
 
@@ -121,12 +118,9 @@ const handleSkip = async () => {
           },
         ]
       );
-    } catch (error) {
-      Alert.alert(
-        'Invalid Referral Code',
-        error?.message ||
-          'Unable to apply referral code.'
-      );
+    } catch (err) {
+      if (err?.status && err.status < 500) showError(err?.message || 'This referral code is not valid');
+      else Alert.alert('Could not apply the code', err?.message || 'Please try again.');
     } finally {
       setLoading(false);
     }
@@ -160,16 +154,19 @@ const handleSkip = async () => {
 
       <View style={styles.card}>
         <Input
+          ref={codeRef}
+          error={error}
           label="Referral Code"
           value={code}
-          onChangeText={(value) =>
+          onChangeText={(value) => {
+            setError('');
             setCode(
               value
                 .replace(/[^a-zA-Z0-9]/g, '')
                 .slice(0, 10)
                 .toUpperCase()
-            )
-          }
+            );
+          }}
           placeholder="e.g. AB12CD"
           autoCapitalize="characters"
         />

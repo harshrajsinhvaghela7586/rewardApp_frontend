@@ -4,7 +4,7 @@ import { colors, radius } from '../theme/theme';
 
 export default function Button({ title, onPress, loading=false, disabled=false, variant='primary', style }) {
   return (
-    <Pressable disabled={disabled || loading} onPress={onPress} style={({pressed}) => [styles.base, variant === 'secondary' && styles.secondary, variant === 'outline' && styles.outline, pressed && styles.pressed, (disabled || loading) && styles.disabled, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: disabled || loading, busy: loading }} disabled={disabled || loading} onPress={onPress} style={({pressed}) => [styles.base, variant === 'secondary' && styles.secondary, variant === 'outline' && styles.outline, pressed && styles.pressed, (disabled || loading) && styles.disabled, style]}>
       {loading ? <ActivityIndicator color={variant === 'outline' ? colors.blue : colors.white} /> : <Text style={[styles.text, variant !== 'primary' && styles.darkText]}>{title}</Text>}
     </Pressable>
   );

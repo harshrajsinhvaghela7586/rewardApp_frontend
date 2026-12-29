@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   },
 
   percent: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.navy || '#102A43',
   },
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
 
     bottom: -1,
 
-    fontSize: 8,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
 

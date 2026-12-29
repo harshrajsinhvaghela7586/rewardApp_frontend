@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -18,22 +20,37 @@ import {
   CarFront,
   ChevronRight,
   Edit3,
+  Fingerprint,
   Gift,
+  KeyRound,
+  Landmark,
   LogOut,
   Mail,
   Phone,
   ShieldCheck,
+  Smartphone,
   UserRound,
   UsersRound,
   X,
 } from 'lucide-react-native';
 
 import Screen from '../components/Screen';
+import Input from '../components/Input';
+import { collectErrors, focusFirst, nameMessage, emailMessage, lettersOnly, NAME_MAX, EMAIL_MAX } from '../utils/forms';
 
 import {
   clearToken,
+  logout as logoutSession,
   userApi,
+  SITE_URL,
 } from '../services/api';
+
+import {
+  authenticate,
+  biometricAvailable,
+  biometricEnabled,
+  setBiometricEnabled,
+} from '../services/biometric';
 
 import { colors } from '../theme/theme';
 
@@ -45,14 +62,65 @@ export default function ProfileScreen({ navigation }) {
   const [editOpen, setEditOpen] = useState(false);
 
   const [name, setName] = useState('');
+  const [editErrors, setEditErrors] = useState({});
+  const nameRef = useRef(null);
+  const emailRef = useRef(null);
   const [email, setEmail] = useState('');
 
   const [savingProfile, setSavingProfile] = useState(false);
 
 
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioOn, setBioOn] = useState(false);
+
   useEffect(() => {
     loadProfile();
+    biometricAvailable().then(setBioAvailable);
+    biometricEnabled().then(setBioOn);
   }, []);
+
+
+  /* ================= SECURITY ================= */
+
+  const toggleBiometric = async (value) => {
+    if (value) {
+      // prove it works on this phone before turning the lock on
+      if (!(await authenticate('Confirm to turn on fingerprint unlock'))) return;
+    }
+    await setBiometricEnabled(value);
+    setBioOn(value);
+  };
+
+  const openPassword = () => {
+    navigation.navigate('SetPassword', {
+      change: user?.hasPassword === true,
+      phone: user?.phone,
+    });
+  };
+
+  const logoutEverywhere = () => {
+    Alert.alert(
+      'Logout from all devices',
+      'You will be logged out on every phone, including this one.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Logout all',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await userApi.logoutAll();
+            } catch (e) {
+              Alert.alert('Could not logout', e?.message || 'Please try again.');
+              return;
+            }
+            await logoutSession();
+            navigation.reset({ index: 0, routes: [{ name: 'Splash' }] });
+          },
+        },
+      ]
+    );
+  };
 
 
   /* ================= LOAD PROFILE ================= */
@@ -95,7 +163,7 @@ export default function ProfileScreen({ navigation }) {
           text: 'Logout',
           style: 'destructive',
           onPress: async () => {
-            await clearToken();
+            await logoutSession();
 
             navigation.reset({
               index: 0,
@@ -108,11 +176,47 @@ export default function ProfileScreen({ navigation }) {
   };
 
 
+  /* ================= DELETE ACCOUNT ================= */
+
+  const deleteAccount = () => {
+    Alert.alert(
+      'Delete account',
+      'This permanently deletes your account, documents, policies and rewards. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete permanently',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await userApi.deleteMe();
+              await clearToken();
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Splash' }],
+              });
+            } catch (e) {
+              Alert.alert(
+                'Could not delete account',
+                e?.message || 'Please try again.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const openLink = (path) =>
+    Linking.openURL(`${SITE_URL}${path}`).catch(() => {});
+
+
   /* ================= EDIT PROFILE ================= */
 
   const openEditProfile = () => {
     setName(user?.name || '');
     setEmail(user?.email || '');
+    setEditErrors({});
     setEditOpen(true);
   };
 
@@ -123,19 +227,13 @@ export default function ProfileScreen({ navigation }) {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (!trimmedName) {
-      Alert.alert(
-        'Required',
-        'Please enter your name.'
-      );
-      return;
-    }
-
-    if (!trimmedEmail) {
-      Alert.alert(
-        'Required',
-        'Please enter your email.'
-      );
+    const { errors, first } = collectErrors([
+      ['name', nameMessage(trimmedName, 'your name')],
+      ['email', emailMessage(trimmedEmail)],
+    ]);
+    setEditErrors(errors);
+    if (first) {
+      (first === 'name' ? nameRef : emailRef).current?.focus();
       return;
     }
 
@@ -167,11 +265,11 @@ export default function ProfileScreen({ navigation }) {
           'Profile updated successfully.'
       );
     } catch (error) {
-      Alert.alert(
-        'Unable to update profile',
-        error?.message ||
-          'Please try again.'
-      );
+      if (error?.status === 400) {
+        setEditErrors({ general: error?.message || 'Please check the details and try again.' });
+      } else {
+        Alert.alert('Unable to update profile', error?.message || 'Please try again.');
+      }
     } finally {
       setSavingProfile(false);
     }
@@ -424,6 +522,44 @@ export default function ProfileScreen({ navigation }) {
           onPress={openEditProfile}
         />
 
+        <ActionRow
+          icon={<KeyRound size={19} color={colors.blue} />}
+          title={user?.hasPassword ? 'Change password' : 'Set password'}
+          subtitle={
+            user?.hasPassword
+              ? 'Login with mobile number and password'
+              : 'Login without OTP next time'
+          }
+          onPress={openPassword}
+        />
+
+        <ActionRow
+          icon={<Landmark size={19} color={colors.blue} />}
+          title="Bank details"
+          subtitle="Where we send your cashback"
+          onPress={() => navigation.navigate('Bank')}
+        />
+
+        {bioAvailable ? (
+          <View style={styles.bioRow}>
+            <View style={styles.actionIcon}>
+              <Fingerprint size={19} color={colors.blue} />
+            </View>
+            <View style={styles.actionCopy}>
+              <Text style={styles.actionTitle}>Fingerprint unlock</Text>
+              <Text style={styles.actionSub}>Ask for fingerprint / face / phone lock when opening the app</Text>
+            </View>
+            <Switch value={bioOn} onValueChange={toggleBiometric} trackColor={{ true: colors.blue }} accessibilityLabel="Fingerprint unlock" />
+          </View>
+        ) : null}
+
+        <ActionRow
+          icon={<Smartphone size={19} color={colors.blue} />}
+          title="Logout from all devices"
+          subtitle="End every login of this account"
+          onPress={logoutEverywhere}
+        />
+
       </View>
 
 
@@ -453,6 +589,17 @@ export default function ProfileScreen({ navigation }) {
         </Text>
 
       </Pressable>
+
+
+      <View style={styles.legalRow}>
+        <Text style={styles.legalLink} onPress={() => openLink('/privacy-policy')}>
+          Privacy Policy
+        </Text>
+        <Text style={styles.legalDot}>•</Text>
+        <Text style={styles.legalLink} onPress={deleteAccount}>
+          Delete my account
+        </Text>
+      </View>
 
 
       {/* ================================================= */}
@@ -509,38 +656,35 @@ export default function ProfileScreen({ navigation }) {
             </View>
 
 
-            {/* NAME */}
-
-            <Text style={styles.inputLabel}>
-              Full Name
-            </Text>
-
-            <TextInput
+            <Input
+              ref={nameRef}
+              noScroll
+              label="Full Name"
               value={name}
-              onChangeText={setName}
+              onChangeText={(v) => { setName(lettersOnly(v)); setEditErrors((e) => ({ ...e, name: '' })); }}
               placeholder="Enter your name"
-              placeholderTextColor="#9AA7B8"
-              style={styles.input}
               autoCapitalize="words"
+              maxLength={NAME_MAX}
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
+              error={editErrors.name}
             />
 
-
-            {/* EMAIL */}
-
-            <Text style={styles.inputLabel}>
-              Email Address
-            </Text>
-
-            <TextInput
+            <Input
+              ref={emailRef}
+              noScroll
+              label="Email Address"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(v) => { setEmail(v.replace(/\s/g, '')); setEditErrors((e) => ({ ...e, email: '' })); }}
               placeholder="Enter your email"
-              placeholderTextColor="#9AA7B8"
-              style={styles.input}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
+              maxLength={EMAIL_MAX}
+              error={editErrors.email}
             />
+
+            {editErrors.general ? <Text style={styles.generalError}>{editErrors.general}</Text> : null}
 
 
             {/* MOBILE - READ ONLY */}
@@ -800,6 +944,13 @@ function Divider() {
 /* ================================================= */
 
 const styles = StyleSheet.create({
+  bioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+
 
   loadingContainer: {
     flex: 1,
@@ -913,7 +1064,7 @@ const styles = StyleSheet.create({
   },
 
   profilePhone: {
-    fontSize: 10.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -930,7 +1081,7 @@ const styles = StyleSheet.create({
   },
 
   verifiedText: {
-    fontSize: 8,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.success,
     marginLeft: 4,
@@ -959,7 +1110,7 @@ const styles = StyleSheet.create({
   },
 
   sectionSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 2,
   },
@@ -997,7 +1148,7 @@ const styles = StyleSheet.create({
   },
 
   infoLabel: {
-    fontSize: 9,
+    fontSize: 11,
     color: colors.muted,
     fontWeight: '700',
   },
@@ -1049,7 +1200,7 @@ const styles = StyleSheet.create({
   },
 
   actionSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -1067,6 +1218,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
+  },
+
+  legalRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 14,
+  },
+
+  legalLink: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6B7685',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+
+  legalDot: {
+    color: '#A0A9B7',
   },
 
   logoutPressed: {
@@ -1092,7 +1262,7 @@ const styles = StyleSheet.create({
 
   version: {
     textAlign: 'center',
-    fontSize: 8.5,
+    fontSize: 11,
     color: '#A0A9B7',
     marginTop: 13,
   },
@@ -1129,7 +1299,7 @@ const styles = StyleSheet.create({
   },
 
   modalSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -1146,8 +1316,14 @@ const styles = StyleSheet.create({
 
   /* ================= INPUT ================= */
 
+  generalError: {
+    fontSize: 12,
+    color: colors.danger,
+    marginBottom: 12,
+  },
+
   inputLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     color: colors.navy,
     marginBottom: 7,
@@ -1159,7 +1335,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: 13,
     paddingHorizontal: 14,
-    fontSize: 12,
+    fontSize: 15,
     color: colors.navy,
     backgroundColor: colors.white,
     marginBottom: 15,
@@ -1233,7 +1409,7 @@ const styles = StyleSheet.create({
   },
 
   navText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
     color: '#8A96A8',
     marginTop: 3,

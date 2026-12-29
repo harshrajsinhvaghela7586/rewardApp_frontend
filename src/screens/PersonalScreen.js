@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -8,15 +8,16 @@ import {
   View,
 } from 'react-native';
 
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateSheet, { parseDmy } from '../components/DateSheet';
 
 import Screen from '../components/Screen';
 import Header from '../components/Header';
 import Input from '../components/Input';
+import Field from '../components/Field';
 import Button from '../components/Button';
 import Progress from '../components/Progress';
 
-import { validEmail, validName } from '../utils/picker';
+import { collectErrors, focusFirst, nameMessage, emailMessage, phoneMessage, lettersOnly, EMAIL_MAX, NAME_MAX } from '../utils/forms';
 import { userApi } from '../services/api';
 import { colors, spacing } from '../theme/theme';
 
@@ -43,60 +44,41 @@ export default function PersonalScreen({ navigation, route }) {
   const latestAdultDob = new Date();
   latestAdultDob.setFullYear(latestAdultDob.getFullYear() - 18);
 
+  const [errors, setErrors] = useState({});
+  const refs = { name: useRef(null), email: useRef(null), dob: useRef(null) };
+  const clear = (k) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
+
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleDateChange = (event, selectedDate) => {
-    // Android cancel
-    if (Platform.OS === 'android') {
-      setShowDatePicker(false);
-    }
-
-    if (!selectedDate) {
-      return;
-    }
+  const handleDateChange = (selectedDate) => {
+    setShowDatePicker(false);
 
     const day = String(selectedDate.getDate()).padStart(2, '0');
     const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
     const year = selectedDate.getFullYear();
 
     setDob(`${day}/${month}/${year}`);
+    clear('dob');
   };
 
   const handleContinue = () => {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-    // Mobile must be exactly 10 digits
-    if (!/^\d{10}$/.test(mobile)) {
-      Alert.alert(
-        'Invalid Mobile Number',
-        'Please enter a valid 10-digit mobile number.'
-      );
-      return;
-    }
-
-    if (!validName(trimmedName)) {
-      Alert.alert(
-        'Invalid Name',
-        'Please enter your full name using letters only.'
-      );
-      return;
-    }
-
-    if (!validEmail(trimmedEmail)) {
-      Alert.alert(
-        'Invalid Email',
-        'Please enter a valid email address.'
-      );
-      return;
-    }
-
-    if (!dob) {
-      Alert.alert(
-        'Date of Birth Required',
-        'Please select your date of birth.'
-      );
+    const { errors: found, first } = collectErrors([
+      ['name', nameMessage(trimmedName, 'your full name')],
+      ['email', emailMessage(trimmedEmail)],
+      ['dob', dob ? '' : 'Select your date of birth'],
+      ['mobile', phoneMessage(mobile)],
+    ]);
+    setErrors(found);
+    if (first) {
+      if (first === 'mobile') {
+        Alert.alert('Mobile number missing', 'Please log in again so your 10-digit mobile number is loaded.');
+      } else {
+        focusFirst(refs, first);
+      }
       return;
     }
 
@@ -127,40 +109,36 @@ export default function PersonalScreen({ navigation, route }) {
 
       <View style={styles.form}>
         <Input
+          ref={refs.name}
           label="Full Name"
           value={name}
-          onChangeText={setName}
+          onChangeText={(v) => { setName(lettersOnly(v)); clear('name'); }}
           placeholder="Enter your full name"
           autoCapitalize="words"
-          error={
-            name && !validName(name)
-              ? 'Name can contain letters only'
-              : ''
-          }
+          maxLength={NAME_MAX}
+          returnKeyType="next"
+          onSubmitEditing={() => refs.email.current?.focus()}
+          error={errors.name}
         />
 
         <Input
+          ref={refs.email}
           label="Email Address"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(v) => { setEmail(v.replace(/\s/g, '')); clear('email'); }}
+          maxLength={EMAIL_MAX}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="Enter your email"
-          error={
-            email && !validEmail(email)
-              ? 'Enter a valid email'
-              : ''
-          }
+          error={errors.email}
         />
 
         {/* Date of Birth */}
-        <View style={styles.field}>
-          <Text style={styles.label}>Date of Birth</Text>
-
+        <Field ref={refs.dob} label="Date of Birth" error={errors.dob}>
           <TouchableOpacity
             activeOpacity={0.8}
-            style={styles.dateInput}
+            style={[styles.dateInput, errors.dob && styles.dateError]}
             onPress={() => setShowDatePicker(true)}
           >
             <Text
@@ -174,17 +152,16 @@ export default function PersonalScreen({ navigation, route }) {
 
             <Text style={styles.calendarIcon}>📅</Text>
           </TouchableOpacity>
-        </View>
+        </Field>
 
-        {showDatePicker && (
-          <DateTimePicker
-            value={new Date(2000, 0, 1)}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            maximumDate={latestAdultDob}
-            onChange={handleDateChange}
-          />
-        )}
+        <DateSheet
+          visible={showDatePicker}
+          value={parseDmy(dob)}
+          initial={new Date(2000, 0, 1)}
+          maximumDate={latestAdultDob}
+          onConfirm={handleDateChange}
+          onCancel={() => setShowDatePicker(false)}
+        />
 
         {/* Mobile Number */}
         <Input
@@ -251,6 +228,10 @@ const styles = StyleSheet.create({
 
   placeholder: {
     color: colors.muted,
+  },
+
+  dateError: {
+    borderColor: colors.danger,
   },
 
   calendarIcon: {

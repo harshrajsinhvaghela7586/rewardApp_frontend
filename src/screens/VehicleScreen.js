@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
   Alert,
@@ -19,7 +19,9 @@ import UploadBox from '../components/UploadBox';
 import Button from '../components/Button';
 import Progress from '../components/Progress';
 
+import Field from '../components/Field';
 import { pickImage, pickDocument } from '../utils/picker';
+import { collectErrors, focusFirst } from '../utils/forms';
 import { colors, spacing } from '../theme/theme';
 
 export default function VehicleScreen({ navigation, route }) {
@@ -33,6 +35,10 @@ export default function VehicleScreen({ navigation, route }) {
     form.claimedPrevious ?? null
   );
 
+  const [errors, setErrors] = useState({});
+  const refs = { rc: useRef(null), claimed: useRef(null), policy: useRef(null) };
+  const clear = (k) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
+
   const [loading, setLoading] = useState(false);
 
   const handlePickRC = async () => {
@@ -41,6 +47,7 @@ export default function VehicleScreen({ navigation, route }) {
 
       if (file) {
         setRcFile(file);
+        clear('rc');
       }
     } catch (error) {
       Alert.alert(
@@ -56,6 +63,7 @@ export default function VehicleScreen({ navigation, route }) {
 
       if (file) {
         setPolicyFile(file);
+        clear('policy');
       }
     } catch (error) {
       Alert.alert(
@@ -66,29 +74,16 @@ export default function VehicleScreen({ navigation, route }) {
   };
 
   const handleContinue = () => {
-    if (!rcFile) {
-      Alert.alert(
-        'RC Required',
-        'Please upload your Registration Certificate before continuing.'
-      );
+    const { errors: found, first } = collectErrors([
+      ['rc', rcFile ? '' : 'Upload your Registration Certificate (RC)'],
+      ['claimed', claimedPrevious === null ? 'Select Yes or No' : ''],
+      ['policy', claimedPrevious === 'yes' && !policyFile ? 'Upload your previous insurance document' : ''],
+    ]);
+    setErrors(found);
+    if (first) {
+      focusFirst(refs, first);
       return;
     }
-
-   if (claimedPrevious === null) {
-  Alert.alert(
-    'Selection Required',
-    'Please select Yes or No.'
-  );
-  return;
-}
-
-if (claimedPrevious === 'yes' && !policyFile) {
-  Alert.alert(
-    'Insurance Required',
-    'Please upload your insurance document before continuing.'
-  );
-  return;
-}
 
     setLoading(true);
 
@@ -137,6 +132,8 @@ if (claimedPrevious === 'yes' && !policyFile) {
 
         <View style={styles.card}>
           <UploadBox
+            ref={refs.rc}
+            error={errors.rc}
             title={
               rcFile
                 ? 'RC Document Selected'
@@ -172,6 +169,7 @@ if (claimedPrevious === 'yes' && !policyFile) {
         </View>
 
         <View style={styles.card}>
+          <Field ref={refs.claimed} error={errors.claimed} style={{ marginBottom: 0 }}>
           <Text style={styles.question}>
             Have you claimed your previous insurance?
           </Text>
@@ -182,7 +180,7 @@ if (claimedPrevious === 'yes' && !policyFile) {
     styles.option,
     claimedPrevious === 'yes' && styles.optionActive,
   ]}
-  onPress={() => setClaimedPrevious('yes')}
+  onPress={() => { setClaimedPrevious('yes'); clear('claimed'); }}
 >
   <Text
     style={[
@@ -200,7 +198,7 @@ if (claimedPrevious === 'yes' && !policyFile) {
     styles.option,
     claimedPrevious === 'no' && styles.optionActive,
   ]}
-  onPress={() => setClaimedPrevious('no')}
+  onPress={() => { setClaimedPrevious('no'); clear('claimed'); }}
 >
   <Text
     style={[
@@ -213,11 +211,14 @@ if (claimedPrevious === 'yes' && !policyFile) {
   </Text>
 </Pressable>
 </View>
+          </Field>
 
           
           {claimedPrevious === 'yes' && (
           <View style={styles.policyUpload}>
   <UploadBox
+    ref={refs.policy}
+    error={errors.policy}
     title={
       policyFile
         ? 'Insurance Document Selected'
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
   },
 
   sectionSubtitle: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   },
 
   noPolicyText: {
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 15,
     color: colors.muted,
     marginTop: 3,
