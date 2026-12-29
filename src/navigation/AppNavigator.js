@@ -9,6 +9,7 @@ import {
 
 import {
   NavigationContainer,
+  createNavigationContainerRef,
 } from '@react-navigation/native';
 
 import {
@@ -16,10 +17,13 @@ import {
 } from '@react-navigation/native-stack';
 
 import {
-  clearToken,
   getToken,
+  logout,
+  setSessionEndedHandler,
   userApi,
 } from '../services/api';
+import { biometricAvailable, biometricEnabled } from '../services/biometric';
+import AppLock from '../components/AppLock';
 
 import { colors } from '../theme/theme';
 
@@ -37,15 +41,28 @@ import HomeScreen from '../screens/HomeScreen';
 import ReferralScreen from '../screens/ReferralScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ReferralCodeScreen from '../screens/ReferralCodeScreen';
+import SetPasswordScreen from '../screens/SetPasswordScreen';
+import BankScreen from '../screens/BankScreen';
+
+const navigationRef = createNavigationContainerRef();
 const Stack = createNativeStackNavigator();
 
 export default function AppNavigator() {
   const [boot, setBoot] = useState(true);
   const [initialRoute, setInitialRoute] = useState('Splash');
   const [offline, setOffline] = useState(false);
+  const [startLocked, setStartLocked] = useState(false);
+  const [passwordParams, setPasswordParams] = useState(null);
 
   useEffect(() => {
+    // the 30-day login ended (or was ended from another phone / by the admin): go to login
+    setSessionEndedHandler(() => {
+      if (navigationRef.isReady()) {
+        navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] });
+      }
+    });
     checkSession();
+    return () => setSessionEndedHandler(null);
   }, []);
 
   const checkSession = async () => {
@@ -61,7 +78,13 @@ export default function AppNavigator() {
         return;
       }
 
+      // Fingerprint unlock turned on: lock the app until the user unlocks it
+      if ((await biometricEnabled()) && (await biometricAvailable())) {
+        setStartLocked(true);
+      }
+
       // Token exists -> ask backend for actual application status
+      // (an expired access token is renewed silently inside api())
       const response = await userApi.me();
 
       const nextStep =
@@ -71,18 +94,27 @@ export default function AppNavigator() {
       const isFirstTime =
         response?.application?.isFirstTime === true;
 
-      if (
-        isFirstTime &&
-        nextStep === 'Vehicle'
-      ) {
-        setInitialRoute('ReferralCode');
+      const target =
+        isFirstTime && nextStep === 'Vehicle' ? 'ReferralCode' : nextStep;
+
+      // Password is compulsory: anyone logged in without one (new user who closed the app, or an
+      // older app version's user) must create it first, then continues where he was.
+      if (response?.user?.hasPassword === false) {
+        setPasswordParams({
+          next: {
+            name: target,
+            params: target === 'ReferralCode' ? { phone: response?.user?.phone } : undefined,
+          },
+          phone: response?.user?.phone,
+        });
+        setInitialRoute('SetPassword');
       } else {
-        setInitialRoute(nextStep);
+        setInitialRoute(target);
       }
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) {
-        // Token is really invalid / expired / account blocked: log out
-        await clearToken();
+        // Login really ended / account blocked: log out
+        await logout();
         setInitialRoute('Splash');
       } else {
         // No internet, server waking up or a temporary 5xx: keep the login and let the user retry
@@ -141,7 +173,8 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <AppLock startLocked={startLocked} onLogout={async () => { await logout(); navigationRef.isReady() && navigationRef.reset({ index: 0, routes: [{ name: 'Splash' }] }); }}>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -216,7 +249,20 @@ export default function AppNavigator() {
           name="Profile"
           component={ProfileScreen}
         />
+
+        <Stack.Screen
+          name="Bank"
+          component={BankScreen}
+        />
+
+        <Stack.Screen
+          name="SetPassword"
+          component={SetPasswordScreen}
+          initialParams={passwordParams || undefined}
+          options={{ gestureEnabled: false }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
+    </AppLock>
   );
 }

@@ -23,10 +23,11 @@ import {
 } from 'lucide-react-native';
 
 import Screen from '../components/Screen';
+import ScratchCard from '../components/ScratchCard';
 
 import {
   policyApi,
-  clearToken,
+  logout as logoutSession,
   userApi,
 } from '../services/api';
 
@@ -39,8 +40,10 @@ export default function ScratchScreen({
   const [card, setCard] = useState(null);
 const [totalReward, setTotalReward] = useState(0);
 const [pending, setPending] = useState(0);
+const [bank, setBank] = useState(null);
 const [loading, setLoading] = useState(true);
 const [scratching, setScratching] = useState(false);
+const [cardKey, setCardKey] = useState(0);
 
   useEffect(() => {
     loadReward();
@@ -53,6 +56,7 @@ const loadReward = async () => {
     const userResponse = await userApi.me();
 
     setUser(userResponse?.user || null);
+    userApi.getBank().then((r) => setBank(r?.bank || null)).catch(() => {});
 
     const [currentCardResult, historyResult] =
       await Promise.allSettled([
@@ -109,7 +113,7 @@ const loadReward = async () => {
   /* ================================================= */
 
   const logout = async () => {
-    await clearToken();
+    await logoutSession();
 
     navigation.reset({
       index: 0,
@@ -142,6 +146,9 @@ const loadReward = async () => {
     } catch {}
 
   } catch (error) {
+    // bring the foil back so the user can try again
+    setCardKey((k) => k + 1);
+
     Alert.alert(
       'Reward unavailable',
       error?.message ||
@@ -292,6 +299,17 @@ const totalAmount = totalReward;
 
       <View style={styles.rewardSection}>
 
+        {isIssued && !isScratched ? (
+          <View style={styles.scratchWrap}>
+            <ScratchCard
+              key={cardKey}
+              amount={0}
+              loading={scratching}
+              onReveal={handleScratch}
+            />
+            <Text style={styles.scratchHint}>Scratch the silver card with your finger</Text>
+          </View>
+        ) : (
         <View style={styles.rewardGlow}>
 
           <View style={styles.rewardCircle}>
@@ -311,27 +329,6 @@ const totalAmount = totalReward;
 
                 <Text style={styles.rewardWonLabel}>
                   Reward Received
-                </Text>
-              </>
-            ) : isIssued ? (
-              <>
-                <View style={styles.rewardIconAvailable}>
-                  <Gift
-                    size={34}
-                    color={colors.orange}
-                  />
-                </View>
-
-                <Text
-                  style={styles.rewardCenterTitle}
-                >
-                  Scratch & Reveal
-                </Text>
-
-                <Text
-                  style={styles.rewardCenterSub}
-                >
-                  Your cashback is waiting
                 </Text>
               </>
             ) : (
@@ -360,6 +357,7 @@ const totalAmount = totalReward;
           </View>
 
         </View>
+        )}
 
         {/* ================================================= */}
         {/* PENDING MESSAGE */}
@@ -427,7 +425,7 @@ const totalAmount = totalReward;
               <Text style={styles.scratchButtonText}>
                 {scratching
                   ? 'Revealing...'
-                  : 'Scratch & Reveal Reward'}
+                  : 'Tap here to reveal instead'}
               </Text>
 
             </Pressable>
@@ -463,6 +461,36 @@ const totalAmount = totalReward;
 
             </View>
 
+          </View>
+        )}
+
+        {isScratched && (
+          <View style={styles.receivedBox}>
+            <View style={styles.receivedCopy}>
+              {card?.payoutStatus === 'paid' ? (
+                <>
+                  <Text style={styles.receivedTitle}>Cashback paid</Text>
+                  <Text style={styles.receivedText}>₹{rewardAmount} has been sent to your bank account.</Text>
+                </>
+              ) : bank?.saved ? (
+                <>
+                  <Text style={styles.receivedTitle}>Cashback on its way</Text>
+                  <Text style={styles.receivedText}>
+                    ₹{rewardAmount} will be sent to your account ending {bank.accountLast4} within 24 hours.
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.receivedTitle}>Add your bank details</Text>
+                  <Text style={styles.receivedText}>
+                    Add your bank account so we can send your ₹{rewardAmount} cashback within 24 hours.
+                  </Text>
+                  <Pressable onPress={() => navigation.navigate('Bank')} accessibilityRole="button" style={{ marginTop: 8 }}>
+                    <Text style={{ color: colors.blue, fontWeight: '800', fontSize: 13 }}>Add bank details</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
           </View>
         )}
 
@@ -710,7 +738,7 @@ const styles = StyleSheet.create({
   },
 
   pageKicker: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.blue,
     letterSpacing: 1.2,
@@ -724,7 +752,7 @@ const styles = StyleSheet.create({
   },
 
   subtitle: {
-    fontSize: 10.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -757,7 +785,7 @@ const styles = StyleSheet.create({
   },
 
   totalLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: '#CFE0FF',
     letterSpacing: 1,
@@ -771,7 +799,7 @@ const styles = StyleSheet.create({
   },
 
   totalSub: {
-    fontSize: 10,
+    fontSize: 11,
     color: '#E3ECFF',
     marginTop: 3,
   },
@@ -811,7 +839,7 @@ const styles = StyleSheet.create({
   },
 
   levelHint: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.muted,
   },
@@ -851,7 +879,7 @@ const styles = StyleSheet.create({
   },
 
   levelAmount: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#8A96A8',
     marginTop: 5,
@@ -885,6 +913,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
+  scratchWrap: { alignItems: 'center', marginVertical: 8 },
+  scratchHint: { marginTop: 10, fontSize: 12, fontWeight: '700', color: colors.muted },
 
   rewardCircle: {
     width: 165,
@@ -934,7 +965,7 @@ const styles = StyleSheet.create({
   },
 
   rewardCenterSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 14,
     color: colors.muted,
     textAlign: 'center',
@@ -949,7 +980,7 @@ const styles = StyleSheet.create({
   },
 
   rewardWonLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.success,
     marginTop: 2,
@@ -988,7 +1019,7 @@ const styles = StyleSheet.create({
   },
 
   messageText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 15,
     color: colors.muted,
     marginTop: 3,
@@ -1009,7 +1040,7 @@ const styles = StyleSheet.create({
   },
 
   availableText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.muted,
     marginLeft: 7,
@@ -1074,7 +1105,7 @@ const styles = StyleSheet.create({
   },
 
   receivedText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 15,
     color: '#47715E',
     marginTop: 2,
@@ -1098,7 +1129,7 @@ const styles = StyleSheet.create({
   },
 
   refreshText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.blue,
   },
@@ -1125,7 +1156,7 @@ const styles = StyleSheet.create({
   },
 
   navText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#8A96A8',
   },

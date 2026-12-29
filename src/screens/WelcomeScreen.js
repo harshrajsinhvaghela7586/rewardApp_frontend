@@ -677,7 +677,7 @@ bannerCard: {
   },
 
   fallbackKicker: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.5,
     color: colors.blue,

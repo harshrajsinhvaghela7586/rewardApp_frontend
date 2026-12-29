@@ -40,5 +40,4 @@ export async function pickDocument() {
   return { uri: asset.uri, name: asset.name || `document_${Date.now()}`, type: asset.mimeType || 'application/octet-stream' };
 }
 
-export function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)}
-export function validName(v){return /^[A-Za-z .'-]{2,60}$/.test(v)}
+export { validEmail, validName } from './forms';

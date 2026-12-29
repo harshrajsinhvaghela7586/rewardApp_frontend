@@ -23,7 +23,7 @@ import {
 import Screen from '../components/Screen';
 
 import {
-  clearToken,
+  logout as logoutSession,
   userApi,
 } from '../services/api';
 
@@ -63,7 +63,7 @@ export default function ReferralScreen({
   };
 
   const logout = async () => {
-    await clearToken();
+    await logoutSession();
 
     navigation.reset({
       index: 0,
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   },
 
   rewardLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '900',
     color: '#CFE0FF',
     letterSpacing: 1.1,
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
 
   rewardText: {
     maxWidth: 280,
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 16,
     color: '#E5EEFF',
     textAlign: 'center',
@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
   },
 
   stepNumberText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.blue,
   },
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
   },
 
   stepText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 15,
     color: colors.muted,
     marginTop: 2,
@@ -554,14 +554,14 @@ const styles = StyleSheet.create({
   },
 
   codeLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.navy,
     letterSpacing: 1,
   },
 
   codeSub: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     marginTop: 3,
   },
@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
 
   infoText: {
     flex: 1,
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 14,
     color: '#527466',
     marginLeft: 8,
@@ -662,7 +662,7 @@ const styles = StyleSheet.create({
   },
 
   navText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#8A96A8',
   },

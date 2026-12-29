@@ -1,11 +1,25 @@
-import React, { useContext, useRef } from 'react';
+import React, { forwardRef, useContext, useImperativeHandle, useRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, radius } from '../theme/theme';
 import { ScreenScrollContext } from './Screen';
 
-export default function Input({ label, error, onFocus, ...props }) {
+/*
+ * Text field with a label and an error line right under it.
+ * A screen can keep a ref to it and call ref.current.focus() to jump to the field that has a mistake
+ * (the screen also scrolls so the field is visible above the keyboard).
+ */
+const Input = forwardRef(function Input({ label, error, onFocus, style, noScroll, ...props }, ref) {
   const screen = useContext(ScreenScrollContext);
   const wrapRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      if (inputRef.current) inputRef.current.focus();
+      if (!noScroll) screen?.scrollToInput(wrapRef.current);
+    },
+    blur: () => inputRef.current?.blur(),
+  }));
 
   return (
     <View ref={wrapRef} collapsable={false} style={styles.wrap}>
@@ -13,19 +27,27 @@ export default function Input({ label, error, onFocus, ...props }) {
 
       <TextInput
         {...props}
+        ref={inputRef}
         placeholderTextColor="#9AA5B5"
-        style={[styles.input, error && styles.errorBorder]}
+        accessibilityLabel={props.accessibilityLabel || label}
+        style={[styles.input, error ? styles.errorBorder : null, style]}
         onFocus={(event) => {
-          // Focus hote hi ye input keyboard ke upar scroll ho jata hai
-          screen?.scrollToInput(wrapRef.current);
+          // When this input gets focus it scrolls up above the keyboard
+          if (!noScroll) screen?.scrollToInput(wrapRef.current);
           onFocus?.(event);
         }}
       />
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
-}
+});
+
+export default Input;
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 14 },
@@ -46,5 +68,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   errorBorder: { borderColor: colors.danger },
-  error: { fontSize: 11, color: colors.danger, marginTop: 5 },
+  error: { fontSize: 12, color: colors.danger, marginTop: 5 },
 });

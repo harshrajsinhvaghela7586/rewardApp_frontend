@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   },
 
   successBadgeText: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#347354',
     marginLeft: 6,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   },
 
   statusText: {
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 15,
     color: colors.muted,
   },
@@ -335,7 +335,7 @@ const styles = StyleSheet.create({
   },
 
   rewardSub: {
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 15,
     color: colors.muted,
     marginTop: 4,
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   },
 
   policyText: {
-    fontSize: 9.5,
+    fontSize: 11,
     lineHeight: 14,
     color: colors.muted,
   },
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   /* ================= FOOTER ================= */
 
   footerText: {
-    fontSize: 9.5,
+    fontSize: 11,
     color: colors.muted,
     textAlign: 'center',
     marginTop: 17,
